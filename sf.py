@@ -4,8 +4,6 @@ from xml.etree import ElementTree as ET
 import ezdxf
 from pyproj import Transformer
 
-st.set_page_config(page_title="KMZ ➝ DXF Fiber Toolkit", layout="wide")
-
 # Coordinate conversion: WGS84 -> UTM Zone 60S (Riau/Pekanbaru)
 transformer = Transformer.from_crs("EPSG:4326", "EPSG:32760", always_xy=True)
 
@@ -331,7 +329,7 @@ def draw_imported_items(classified, doc, shift_x=0, shift_y=0, center_import=Fal
     return labels,poles
 
 
-def main():
+def run_sf():
     st.title("🏗️ KMZ ➝ DXF Fiber Toolkit | Jarak Tiang Otomatis")
     st.caption("Import subset folder KMZ ke template DXF, pertahankan layer/block template, dan buat label jarak antar pole otomatis.")
     col1,col2=st.columns(2)
@@ -370,6 +368,9 @@ def main():
                 with tempfile.TemporaryDirectory() as tmp:
                     kmz_path=os.path.join(tmp,"upload.kmz")
                     dxf_path=os.path.join(tmp,"template.dxf")
+                    # Save the uploaded template before ezdxf.readfile() reads it.
+                    with open(dxf_path,"wb") as f:
+                        f.write(template.getvalue())
                     if kmz is not None:
                         with open(kmz_path,"wb") as f: f.write(kmz.getvalue())
                         kml_path=kmz_to_kml(kmz_path,tmp)
@@ -380,7 +381,8 @@ def main():
                     doc=ezdxf.readfile(dxf_path)
                     if enable_distance and clear_old:
                         clear_layer_entities(doc,label_layer)
-                    distance_rows,poles=draw_imported_items(classified,doc,shift_x,shift_y,center,insert_symbols,(enable_distance and distance_source=="Pole dari KMZ yang di-upload"),label_layer,text_height,label_offset,decimals,add_line)
+                    # Import KMZ objects; distance generation is handled route-wise below.
+                    distance_rows,poles=draw_imported_items(classified,doc,shift_x,shift_y,center,insert_symbols,False,label_layer,text_height,label_offset,decimals,add_line)
                     if enable_distance and distance_source=="Pole INSERT yang sudah ada di DXF template":
                         pole_layers=[x.strip() for x in existing_pole_layers.split(",") if x.strip()]
                         source_poles=extract_template_poles(doc,pole_layers)
@@ -390,6 +392,11 @@ def main():
                         kmz_routes=classified.get("CABLE",[])
                         route_paths=kmz_routes if kmz_routes else template_routes
                         distance_rows,ordered=add_distance_labels_routewise(doc.modelspace(),source_poles,route_paths,label_layer,text_height,label_offset,decimals,add_line)
+                        poles=source_poles
+                    elif enable_distance and distance_source=="Pole dari KMZ yang di-upload":
+                        source_poles=poles
+                        kmz_routes=classified.get("CABLE",[])
+                        distance_rows,ordered=add_distance_labels_routewise(doc.modelspace(),source_poles,kmz_routes,label_layer,text_height,label_offset,decimals,add_line)
                         poles=source_poles
                     out=os.path.join(tmp,"KMZ_DXF_JARAK_TIANG.dxf")
                     doc.saveas(out)
@@ -407,5 +414,3 @@ def main():
     st.divider()
     st.markdown("**Folder yang dibaca dari KMZ:** FDT, NEW POLE 7-4, NEW POLE 9-4, EXISTING POLE EMR 7-4/7-3/9-4, CABLE, JOINT CLOSURE, SLACK HANGER, JALAN.")
 
-if __name__ == "__main__":
-    main()
