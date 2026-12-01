@@ -15,3 +15,4 @@ gdown
 mercantile
 mapbox-vector-tile
 simplekml
+pyproj
